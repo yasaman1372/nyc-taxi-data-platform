@@ -1,0 +1,34 @@
+name: Pipeline CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.15"
+      - name: Install project
+        run: uv sync --python 3.12
+      - name: Test ingestion, rollback, replay, dbt models, and reports
+        run: uv run pytest -q
+      - name: Build and verify the wheel
+        run: |
+          uv build --wheel
+          uv run --isolated --no-project --python 3.12 --with "$(ls dist/*.whl)" taxi-pipeline --help
+      - name: Run the offline portfolio demo
+        run: uv run taxi-pipeline --data-dir data/demo demo
+      - name: Save the dashboard, CSV and wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: taxi-project-demo
+          path: |
+            data/demo/output/
+            dist/*.whl
