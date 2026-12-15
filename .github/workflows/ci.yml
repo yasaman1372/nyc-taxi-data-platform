@@ -3,6 +3,12 @@ name: Pipeline CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      verify_integrations:
+        description: Run the public dataset and Airflow Docker checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,3 +38,37 @@ jobs:
           path: |
             data/demo/output/
             dist/*.whl
+            uv.lock
+
+  public-data:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.15"
+      - run: uv sync --python 3.12
+      - name: Load December and January, then replay December
+        run: |
+          for month in 2024-12 2025-01 2024-12; do
+            uv run taxi-pipeline --data-dir data/tlc fetch --month "$month"
+            uv run taxi-pipeline --data-dir data/tlc load --month "$month"
+          done
+          uv run taxi-pipeline --data-dir data/tlc report
+          uv run taxi-pipeline --data-dir data/tlc audit
+  airflow-image:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose and build the Airflow image
+        run: |
+          docker compose config --quiet
+          docker compose build
+      - name: Import the DAG and run the fixture in its container
+        run: |
+          docker compose run --rm --entrypoint python airflow /opt/taxi/dags/monthly_taxi.py
+          docker compose run --rm --entrypoint /opt/taxi/.venv/bin/taxi-pipeline airflow --data-dir /opt/airflow/taxi-data/fixture demo
