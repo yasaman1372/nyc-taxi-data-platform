@@ -1,0 +1,50 @@
+version: 2
+
+sources:
+  - name: landing
+    schema: main
+    tables:
+      - name: raw_zones
+      - name: staged_trips
+      - name: load_audit
+
+models:
+  - name: dim_zone
+    columns:
+      - name: zone_id
+        data_tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+  - name: fact_trip
+    description: One accepted source trip per ingestion-month and source row.
+    columns:
+      - name: trip_key
+        data_tests: [unique, not_null]
+      - name: pickup_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: pickup_zone_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_zone')
+                field: zone_id
+      - name: dropoff_zone_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_zone')
+                field: zone_id
+  - name: mart_daily_zone
+    description: One row per local pickup date, hour, and zone.
+    columns:
+      - name: trip_count
+        data_tests: [not_null]
