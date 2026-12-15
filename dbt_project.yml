@@ -1,0 +1,9 @@
+name: taxi_analytics
+version: '1.0.0'
+config-version: 2
+profile: taxi_analytics
+model-paths: [models]
+test-paths: [quality]
+models:
+  taxi_analytics:
+    +materialized: view
